@@ -1,0 +1,60 @@
+name: Build unsigned iPhone IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: Bundle identifier for later signing
+        required: true
+        default: dev.etismobile.ios
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      IOS_BUNDLE_ID: ${{ inputs.bundle_id }}
+      ETIS_IOS_BUILD: '1'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Extract prepared iOS source package
+        run: unzip -q ETIS-mobile-1.5.2-iOS-source.zip
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Compile device IPA with Xcode
+        working-directory: ETIS-mobile-1.5.2-iOS
+        run: |
+          set -o pipefail
+          bash scripts/build-unsigned-ipa.sh 2>&1 | tee ../build-output.log
+      - name: Upload IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: ETIS-mobile-1.5.2-iOS-unsigned
+          path: ETIS-mobile-1.5.2-iOS/build-ios/ETIS-mobile-1.5.2-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Upload native compilation logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-build-logs
+          path: |
+            build-output.log
+            ETIS-mobile-1.5.2-iOS/build-ios/*.log
+          if-no-files-found: ignore
+          retention-days: 7
